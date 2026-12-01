@@ -3,7 +3,7 @@ import { store } from './store.js';
 import { esc, openSheet, closeSheet, armDelete, moneyInput } from './ui.js';
 import { money, today, parseDate, weekStartOf, weekSummary, addDays, sum } from './calc.js';
 import {
-  monthlyCost, nextDue, daysBetween, safeMonthlyIncome, goalSaved, goalPace, spentThisMonth,
+  monthlyCost, nextDue, daysBetween, safeMonthlyIncome, goalSaved, goalPace, spentThisMonth, hasWindow, lateFeeFor,
 } from './budget.js';
 
 const fmt = (iso, opts = { month: 'short', day: 'numeric' }) => parseDate(iso).toLocaleDateString('en-US', opts);
@@ -28,8 +28,9 @@ export function renderBills(view) {
   });
   const total = sum(bills, monthlyCost);
   // A monthly bill's paid mark belongs to the month of its next due date.
-  const dueMonth = (b) => nextDue(b, now).slice(0, 7);
-  const isPaid = (b) => b.repeat === 'monthly' && (b.paid ?? []).includes(dueMonth(b));
+  // A bill with a pay window stays this month's until it is paid.
+  const dueMonth = (b) => (hasWindow(b) ? month : nextDue(b, now).slice(0, 7));
+  const isPaid = (b) => (hasWindow(b) ? !!b.payments?.[month] : b.repeat === 'monthly' && (b.paid ?? []).includes(dueMonth(b)));
   const unpaid = sum(bills.filter((b) => b.repeat === 'monthly' && dueMonth(b) === month && !isPaid(b)), (b) => b.amount);
 
   view.innerHTML = `
@@ -38,7 +39,14 @@ export function renderBills(view) {
     <ul class="list">${sorted.map((b) => {
       const paid = isPaid(b);
       let when = b.repeat === 'weekly' ? 'Every week' : b.repeat === 'yearly' ? 'Once a year' : '';
-      if (b.repeat === 'monthly') {
+      if (hasWindow(b)) {
+        const pay = b.payments?.[month];
+        const free = Number(b.lateDay) - 1;
+        const fee = Number(b.lateFee) > 0 ? money(b.lateFee) : '';
+        when = pay ? `Paid ${fmt(pay.date)} · ${money(pay.amount)}`
+          : lateFeeFor(b, now) ? `Past the ${free}th: ${fee} late fee applies`
+          : `Due the ${b.dueDay}${ord(b.dueDay)}${fee ? ` · pay by the ${free}${ord(free)} to skip the ${fee} late fee` : ''}`;
+      } else if (b.repeat === 'monthly') {
         const due = nextDue(b, now);
         const days = daysBetween(now, due);
         when = paid ? `Paid for ${fmt(due, { month: 'long' })}` : `Due ${fmt(due)}${days === 0 ? ', today' : days === 1 ? ', tomorrow' : `, in ${days} days`}`;
@@ -55,6 +63,13 @@ export function renderBills(view) {
     const paidBtn = e.target.closest('[data-paid]');
     if (paidBtn) {
       const b = bills.find((x) => x.id === paidBtn.dataset.paid);
+      if (hasWindow(b)) {
+        if (!b.payments?.[month]) return openPay(b, month);
+        const payments = { ...b.payments };
+        delete payments[month];
+        store.upsert('bills', { ...b, payments, paid: (b.paid ?? []).filter((k) => k !== month) });
+        return;
+      }
       const set = new Set(b.paid ?? []);
       const key = dueMonth(b);
       set.has(key) ? set.delete(key) : set.add(key);
@@ -65,6 +80,30 @@ export function renderBills(view) {
     if (!t) return;
     openBill(t.dataset.id ? bills.find((b) => b.id === t.dataset.id) : { repeat: 'monthly', dueDay: 1 });
   };
+}
+
+const ord = (n) => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
+// Paid button for a bill with a pay window: records the payment, and the balance drops by that amount.
+function openPay(b, month) {
+  const now = today();
+  const fee = lateFeeFor(b, now);
+  openSheet(`
+    <form>
+      <header class="sheet-head"><button type="button" class="link" data-close>Cancel</button>
+        <h2>Paid ${esc(b.name)}</h2><button class="link strong">Confirm</button></header>
+      <ul class="list form">
+        <li><span>Amount paid</span>${moneyInput('amount', (Number(b.amount) + fee).toFixed(2), 'required')}</li>
+        <li><span>Paid on</span><input type="date" name="date" value="${now}" required></li>
+      </ul>
+      <p class="note">${fee ? `This includes the ${money(fee)} late fee. ` : ''}Your bank + cash balance goes down by this amount. Change the amount if the real payment was different.</p>
+    </form>`, null,
+  (d) => {
+    const date = d.get('date') || now;
+    const amount = Number(d.get('amount')) || 0;
+    store.upsert('bills', { ...b, payments: { ...b.payments, [month]: { date, amount, at: Date.now() } }, paid: [...new Set([...(b.paid ?? []), month])] });
+    closeSheet();
+  });
 }
 
 function openBill(b) {
@@ -79,6 +118,8 @@ function openBill(b) {
           ${[['monthly', 'Every month'], ['weekly', 'Every week'], ['yearly', 'Every year']].map(([v, l]) => `<option value="${v}" ${b.repeat === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></li>
         <li><span>Due on day</span><input type="number" name="dueDay" inputmode="numeric" min="1" max="31" value="${b.dueDay ?? 1}"></li>
+        <li><span>Late fee starts on day</span><input type="number" name="lateDay" inputmode="numeric" min="0" max="31" value="${b.lateDay || ''}" placeholder="none"></li>
+        <li><span>Late fee</span>${moneyInput('lateFee', b.lateFee)}</li>
         <li><span>Autopay</span><input type="checkbox" name="autopay" ${b.autopay ? 'checked' : ''}></li>
       </ul>
       ${b.id ? '<button type="button" class="wide danger" data-delete>Delete bill</button>' : ''}
@@ -91,6 +132,7 @@ function openBill(b) {
     store.upsert('bills', {
       ...b, name: d.get('name').trim(), amount: Number(d.get('amount')) || 0, repeat: d.get('repeat'),
       dueDay: Math.min(31, Math.max(1, Number(d.get('dueDay')) || 1)), autopay: d.get('autopay') === 'on', paid: b.paid ?? [],
+      lateDay: Math.min(31, Math.max(0, Number(d.get('lateDay')) || 0)), lateFee: Number(d.get('lateFee')) || 0,
     });
     closeSheet();
   });

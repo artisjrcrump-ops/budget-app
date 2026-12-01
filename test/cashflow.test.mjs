@@ -52,3 +52,26 @@ test('a paycheck that has landed adds to the balance', () => {
   assert.ok(pay.amount > 0);
   assert.equal(flow.now, 100 + pay.amount);
 });
+
+const rent = (extra = {}) => ({ id: 'r', name: 'Rent', amount: 1612.15, repeat: 'monthly', dueDay: 1, lateDay: 5, lateFee: 50, ...extra });
+const base = { ...settings, balance: 2000, balanceDate: '2026-11-30', balanceAt: 1000 };
+
+test('unpaid rent in its window does not lower the balance yet, but counts against safe to spend on the last no-fee day', () => {
+  const flow = cashflow({ shifts: [], bills: [rent()], settings: base }, '2026-12-02');
+  assert.equal(flow.now, 2000);
+  const e = flow.events.find((x) => x.label === 'Rent');
+  assert.equal(e.date, '2026-12-04');
+});
+
+test('pressing Paid takes the amount off the balance on the day paid', () => {
+  const b = rent({ payments: { '2026-12': { date: '2026-12-02', amount: 1612.15, at: 2000 } } });
+  const flow = cashflow({ shifts: [], bills: [b], settings: base }, '2026-12-02');
+  assert.equal(flow.now, 2000 - 1612.15);
+  assert.equal(flow.events.filter((x) => x.label === 'Rent' && x.date.startsWith('2026-12')).length, 1);
+});
+
+test('rent paid after the 4th is expected tomorrow, not in the past', () => {
+  const flow = cashflow({ shifts: [], bills: [rent()], settings: base }, '2026-12-06');
+  assert.equal(flow.events.find((x) => x.label === 'Rent').date, '2026-12-07');
+  assert.equal(flow.now, 2000);
+});
