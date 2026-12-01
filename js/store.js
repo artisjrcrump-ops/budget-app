@@ -18,6 +18,10 @@ const DEFAULTS = {
     payday: 5, // weekday the check lands; a pay week is paid on the first payday after it ends
     balance: 0, // bank plus cash on hand, as of balanceDate
     balanceDate: null,
+    driveUrl: '', // Google Apps Script link that saves the export files to Drive
+    driveKey: '',
+    driveAt: null,
+    driveError: '',
     balanceAt: null, // when the balance was entered, to tell same-day shifts apart
   },
 };
@@ -84,7 +88,7 @@ export const store = {
     state.settings = { ...state.settings, ...patch };
     save();
   },
-  backup: () => JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 1),
+  backup: () => JSON.stringify({ ...state, settings: { ...state.settings, driveKey: '' }, exportedAt: new Date().toISOString() }, null, 1),
   restore(json) {
     const data = JSON.parse(json);
     if (!Array.isArray(data.shifts)) throw new Error('This is not a budget app backup.');

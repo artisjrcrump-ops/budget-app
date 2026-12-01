@@ -189,11 +189,13 @@ export function dataJson(state, todayIso) {
 }
 
 // The files, ready to share or download.
-export function exportFiles(state, todayIso) {
+// stable: fixed file names (no date) so each save to Google Drive replaces the same files.
+export function exportFiles(state, todayIso, stable = false) {
+  const tag = stable ? '' : `-${todayIso}`;
   return [
-    { name: `income-summary-${todayIso}.md`, type: 'text/markdown', text: summaryMd(state, todayIso) },
-    { name: `shifts-${todayIso}.csv`, type: 'text/csv', text: shiftsCsv(state) },
-    { name: `weeks-${todayIso}.csv`, type: 'text/csv', text: weeksCsv(state) },
-    { name: `data-${todayIso}.json`, type: 'application/json', text: dataJson(state, todayIso) },
+    { name: `income-summary${tag}.md`, type: 'text/markdown', text: summaryMd(state, todayIso) },
+    { name: `shifts${tag}.csv`, type: 'text/csv', text: shiftsCsv(state) },
+    { name: `weeks${tag}.csv`, type: 'text/csv', text: weeksCsv(state) },
+    { name: `data${tag}.json`, type: 'application/json', text: dataJson(state, todayIso) },
   ];
 }

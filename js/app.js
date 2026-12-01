@@ -9,6 +9,7 @@ import { $, esc, openSheet, closeSheet, armDelete } from './ui.js';
 import { renderBills, renderBudget, renderGoals } from './money.js';
 import { cashflow } from './cashflow.js';
 import { exportFiles } from './export.js';
+import { pushToDrive, startAutoSave } from './drive.js';
 const fmtDay = (iso, opts) => parseDate(iso).toLocaleDateString('en-US', opts);
 
 const view = $('#view');
@@ -148,6 +149,14 @@ function renderSettings() {
     <p class="note">${shifts.length} shifts saved on this phone. Back up after big changes and keep the file in iCloud Drive.</p>
     <p class="note" id="msg" role="status"></p>
 
+    <h2 class="group">Google Drive auto-save</h2>
+    <ul class="list form">
+      <li><span>Script link</span><input type="url" data-setting="driveUrl" value="${esc(settings.driveUrl)}" placeholder="https://script.google.com/macros/s/…/exec"></li>
+      <li><span>Secret phrase</span><input type="password" data-setting="driveKey" value="${esc(settings.driveKey)}" placeholder="Same as in the script"></li>
+      <li class="tap" data-action="drive-test"><span>Save and test</span></li>
+    </ul>
+    <p class="note" id="drive-msg">${settings.driveError ? `Last try failed: ${esc(settings.driveError)}` : settings.driveAt ? `Last saved to Drive ${new Date(settings.driveAt).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : 'Saves your export files to a Drive folder each time your data changes. Setup steps are in the drive folder of the app\'s GitHub page.'}</p>
+
     <h2 class="group">Paycheck estimate</h2>
     <ul class="list form">
       <li><span>Week starts on</span>
@@ -177,6 +186,10 @@ function renderSettings() {
     const t = e.target.closest('[data-action]');
     if (!t) return;
     if (t.dataset.action === 'export-csv') download('shifts.csv', shiftsToCsv(store.get().shifts), 'text/csv');
+    if (t.dataset.action === 'drive-test') {
+      $('#drive-msg').textContent = 'Saving…';
+      pushToDrive({ force: true }).then((r) => { $('#drive-msg').textContent = r.ok ? 'Saved to Drive. Look for the "Budget App Export" folder.' : `Didn't work: ${r.error}`; });
+    }
     if (t.dataset.action === 'export-claude') exportForClaude(msg);
     if (t.dataset.action === 'backup') download(`budget-backup-${today()}.json`, store.backup(), 'application/json');
   };
@@ -193,6 +206,7 @@ function renderSettings() {
         const k = t.dataset.setting;
         const v = k === 'nyc' ? t.checked
           : k === 'cashDeclared' || k === 'tipoutRate' ? Math.min(100, Math.max(0, Number(t.value))) / 100
+          : k === 'driveUrl' || k === 'driveKey' ? t.value.trim()
           : Number(t.value);
         store.updateSettings({ [k]: v });
         if (k === 'weekStart') ui.weekOf = null;
@@ -404,6 +418,7 @@ $('nav').onclick = (e) => {
   window.scrollTo(0, 0);
 };
 store.subscribe(() => { if (ui.tab !== 'settings') render(); });
+startAutoSave();
 render();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
