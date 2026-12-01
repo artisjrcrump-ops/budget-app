@@ -26,7 +26,21 @@ const DEFAULTS = {
   },
 };
 
-let state = load();
+// One-time fixes to saved data, run once per phone on the next open.
+export function migrate(s) {
+  const done = new Set(s.settings.migrations ?? []);
+  if (!done.has('rent-window')) {
+    // Rent is due the 1st and paid by hand by the 5th, with a $50 late fee on the 5th.
+    s.bills = s.bills.map((b) => (b.repeat === 'monthly' && /^rent\b/i.test(b.name ?? '') && !b.lateDay
+      ? { ...b, dueDay: 1, lateDay: 5, lateFee: 50 } : b));
+    done.add('rent-window');
+  }
+  s.settings = { ...s.settings, migrations: [...done] };
+  return s;
+}
+
+let state = migrate(load());
+try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
 const listeners = new Set();
 
 function load() {

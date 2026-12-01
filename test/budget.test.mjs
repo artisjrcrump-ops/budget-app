@@ -37,3 +37,18 @@ test('late fee applies from the late day', () => {
   assert.equal(lateFeeFor(b, '2026-12-05'), 50);
   assert.equal(lateFeeFor({ repeat: 'monthly', dueDay: 1 }, '2026-12-09'), 0);
 });
+
+test('rent gets its pay window once, renter insurance does not', async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const { migrate } = await import('../js/store.js');
+  const s = migrate({ bills: [
+    { name: 'Rent', repeat: 'monthly', dueDay: 1, amount: 1614.64 },
+    { name: "Renter's insurance", repeat: 'monthly', dueDay: 2, amount: 17.5 },
+  ], settings: {} });
+  assert.equal(s.bills[0].lateDay, 5);
+  assert.equal(s.bills[0].lateFee, 50);
+  assert.equal(s.bills[1].lateDay, undefined);
+  // A user who later clears it keeps their choice.
+  s.bills[0].lateDay = 0;
+  assert.equal(migrate(s).bills[0].lateDay, 0);
+});
