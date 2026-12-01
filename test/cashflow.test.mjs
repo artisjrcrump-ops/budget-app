@@ -75,3 +75,13 @@ test('rent paid after the 4th is expected tomorrow, not in the past', () => {
   assert.equal(flow.events.find((x) => x.label === 'Rent').date, '2026-12-07');
   assert.equal(flow.now, 2000);
 });
+
+test('unpaid rent due on payday still comes out of safe to spend', () => {
+  // Week of 11/24 is paid Fri 12/4, the same day as the last no-fee day for rent.
+  const shifts = [shift('2026-11-24', 900)];
+  const b = rent({ amount: 1614.64 });
+  const flow = cashflow({ shifts, bills: [b], settings: { ...base, balance: 1804.06 } }, '2026-12-01');
+  assert.equal(flow.nextPayday, '2026-12-04');
+  assert.equal(flow.now, 1804.06);
+  assert.equal(Math.round(flow.safe * 100) / 100, Math.round((1804.06 - 1614.64) * 100) / 100);
+});
