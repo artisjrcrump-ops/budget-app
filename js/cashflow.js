@@ -1,5 +1,6 @@
 // Money timeline: your balance, upcoming paychecks and bills, and what is safe to spend before payday.
-import { weekSummary, weekStartOf, addDays, parseDate, sum } from './calc.js';
+import { weekSummary, weekStartOf, addDays, parseDate, isoOf, sum } from './calc.js';
+import { hasWindow } from './budget.js';
 
 // A pay week is paid on the first payday weekday after it ends.
 export function paydayFor(weekStartIso, payday) {
@@ -57,6 +58,20 @@ export function cashflow({ shifts, bills, settings }, todayIso, weeks = 5) {
         const last = new Date(y, mo + 1, 0).getDate();
         const d = new Date(y, mo, Math.min(b.dueDay, last));
         const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (hasWindow(b)) {
+          // Counted on the day it was marked paid. Until then it is expected on the last day without a late fee.
+          const key = date.slice(0, 7);
+          const pay = b.payments?.[key];
+          if (pay) {
+            const counts = pay.date > from || (pay.date === from && (pay.at ?? 0) > (settings.balanceAt ?? Infinity));
+            if (counts && pay.date <= until) events.push({ date: pay.date, kind: 'bill', label: b.name, amount: -pay.amount, billId: b.id });
+          } else if (key >= todayIso.slice(0, 7)) {
+            const lastFree = isoOf(new Date(y, mo, Math.max(1, Number(b.lateDay) - 1)));
+            const when = lastFree > todayIso ? lastFree : addDays(todayIso, 1);
+            if (when <= until) events.push({ date: when, kind: 'bill', label: b.name, amount: -b.amount, billId: b.id });
+          }
+          continue;
+        }
         if (date <= from || date > until || (b.paid ?? []).includes(date.slice(0, 7))) continue;
         events.push({ date, kind: 'bill', label: b.name, amount: -b.amount, billId: b.id });
       }

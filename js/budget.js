@@ -44,6 +44,12 @@ export function nextDue(bill, todayIso) {
   return isoOf(d);
 }
 
+// A monthly bill with a pay window (rent: due the 1st, late fee from the 5th) is paid with the Paid button,
+// which records what was paid and when, instead of coming out of the balance on the due date.
+export const hasWindow = (b) => b.repeat === 'monthly' && Number(b.lateDay) > 0;
+export const lateFeeFor = (b, dateIso) =>
+  hasWindow(b) && Number(b.lateFee) > 0 && Number(dateIso.slice(8, 10)) >= Number(b.lateDay) ? Number(b.lateFee) : 0;
+
 export function daysBetween(aIso, bIso) {
   return Math.round((parseDate(bIso) - parseDate(aIso)) / 86400000);
 }

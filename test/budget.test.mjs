@@ -28,3 +28,12 @@ test('safe income uses the lowest months', () => {
   const safe = safeMonthlyIncome(shifts, settings, '2026-10-16');
   assert.ok(safe > 0 && safe < 1000, String(safe));
 });
+
+import { hasWindow, lateFeeFor } from '../js/budget.js';
+test('late fee applies from the late day', () => {
+  const b = { repeat: 'monthly', lateDay: 5, lateFee: 50 };
+  assert.equal(hasWindow(b), true);
+  assert.equal(lateFeeFor(b, '2026-12-04'), 0);
+  assert.equal(lateFeeFor(b, '2026-12-05'), 50);
+  assert.equal(lateFeeFor({ repeat: 'monthly', dueDay: 1 }, '2026-12-09'), 0);
+});
