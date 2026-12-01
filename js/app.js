@@ -8,6 +8,7 @@ import {
 import { $, esc, openSheet, closeSheet, armDelete } from './ui.js';
 import { renderBills, renderBudget, renderGoals } from './money.js';
 import { cashflow } from './cashflow.js';
+import { exportFiles } from './export.js';
 const fmtDay = (iso, opts) => parseDate(iso).toLocaleDateString('en-US', opts);
 
 const view = $('#view');
@@ -140,6 +141,7 @@ function renderSettings() {
     <ul class="list">
       <li><label class="row-btn">Import tip tracker file (.csv)<input type="file" accept=".csv,text/csv" data-import-csv hidden></label></li>
       <li class="tap" data-action="export-csv"><span>Export shifts as CSV</span></li>
+      <li class="tap" data-action="export-claude"><span class="stack">Export for Claude<span class="sub">Income summary, tax notes, year to date and every shift, for the Personal Finance chat</span></span></li>
       <li class="tap" data-action="backup"><span>Back up everything</span></li>
       <li><label class="row-btn">Restore from backup<input type="file" accept=".json,application/json" data-restore hidden></label></li>
     </ul>
@@ -175,6 +177,7 @@ function renderSettings() {
     const t = e.target.closest('[data-action]');
     if (!t) return;
     if (t.dataset.action === 'export-csv') download('shifts.csv', shiftsToCsv(store.get().shifts), 'text/csv');
+    if (t.dataset.action === 'export-claude') exportForClaude(msg);
     if (t.dataset.action === 'backup') download(`budget-backup-${today()}.json`, store.backup(), 'application/json');
   };
   view.onchange = async (e) => {
@@ -198,6 +201,22 @@ function renderSettings() {
       msg(`That didn't work: ${err.message}`);
     }
   };
+}
+
+// Opens the iPhone share sheet with the export files (save to Files or Google Drive, or send to the Claude app).
+async function exportForClaude(msg) {
+  const files = exportFiles(store.get(), today());
+  try {
+    const list = files.map((f) => new File([f.text], f.name, { type: f.type }));
+    if (navigator.canShare?.({ files: list })) {
+      await navigator.share({ files: list, title: 'Income export for Claude' });
+      return msg('Export shared.');
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+  }
+  files.forEach((f, i) => setTimeout(() => download(f.name, f.text, f.type), i * 400));
+  msg('Export downloaded: attach the files in the Personal Finance chat.');
 }
 
 function download(name, text, type) {
