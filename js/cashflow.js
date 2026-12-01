@@ -68,7 +68,7 @@ export function cashflow({ shifts, bills, settings }, todayIso, weeks = 5) {
           } else if (key >= todayIso.slice(0, 7)) {
             const lastFree = isoOf(new Date(y, mo, Math.max(1, Number(b.lateDay) - 1)));
             const when = lastFree > todayIso ? lastFree : addDays(todayIso, 1);
-            if (when <= until) events.push({ date: when, kind: 'bill', label: b.name, amount: -b.amount, billId: b.id });
+            if (when <= until) events.push({ date: when, kind: 'bill', label: b.name, amount: -b.amount, billId: b.id, due: true });
           }
           continue;
         }
@@ -81,15 +81,16 @@ export function cashflow({ shifts, bills, settings }, todayIso, weeks = 5) {
     }
   }
 
-  // Money in before money out on the same day.
-  events.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+  // Money in before money out on the same day, except an unpaid bill on its last no-fee day,
+  // which is counted before that day's check so safe to spend never assumes the check covers it.
+  events.sort((a, b) => a.date.localeCompare(b.date) || (b.due ? 1 : 0) - (a.due ? 1 : 0) || b.amount - a.amount);
   let running = settings.balance;
   for (const e of events) { running += e.amount; e.balance = running; }
 
   const now = settings.balance + sum(events.filter((e) => e.date <= todayIso), (e) => e.amount);
   const nextPayday = paydays.find((d) => d > todayIso) ?? until;
   // Safe to spend: the lowest the balance gets before the next check lands.
-  const beforePay = events.filter((e) => e.date > todayIso && e.date < nextPayday);
+  const beforePay = events.filter((e) => e.date > todayIso && (e.date < nextPayday || (e.date === nextPayday && e.due)));
   const safe = Math.min(now, ...beforePay.map((e) => e.balance));
   const short = events.find((e) => e.date > todayIso && e.balance < 0);
   return { events, now, safe, nextPayday, short, cautious };
