@@ -179,13 +179,19 @@ function renderSettings() {
       <li><span>Other deductions per check</span>
         <span class="suffix">$<input type="number" inputmode="decimal" step="0.01" min="0" data-setting="otherDeductions" value="${settings.otherDeductions}"></span></li>
     </ul>
-    <p class="note">Estimates use 2026 federal, New York State and New York City withholding for a single filer. The city figure is approximate.</p>`;
+    <p class="note">Estimates use 2026 federal, New York State and New York City withholding for a single filer. The city figure is approximate.</p>
+
+    <h2 class="group">App</h2>
+    <ul class="list"><li class="tap" data-action="update-app"><span>Update app</span><span class="sub" id="app-version"></span></li></ul>
+    <p class="note" id="update-msg">Gets the newest version without closing the app. Your data stays on the phone.</p>`;
+  caches?.keys?.().then((k) => { const v = k.find((n) => n.startsWith('budget-v')); if (v && $('#app-version')) $('#app-version').textContent = `Version ${v.slice(8)}`; }).catch(() => {});
 
   const msg = (text) => { $('#msg').textContent = text; };
   view.onclick = (e) => {
     const t = e.target.closest('[data-action]');
     if (!t) return;
     if (t.dataset.action === 'export-csv') download('shifts.csv', shiftsToCsv(store.get().shifts), 'text/csv');
+    if (t.dataset.action === 'update-app') updateApp();
     if (t.dataset.action === 'drive-test') {
       $('#drive-msg').textContent = 'Saving…';
       pushToDrive({ force: true }).then((r) => { $('#drive-msg').textContent = r.ok ? 'Saved to Drive. Look for the "Budget App Export" folder.' : `Didn't work: ${r.error}`; });
@@ -215,6 +221,16 @@ function renderSettings() {
       msg(`That didn't work: ${err.message}`);
     }
   };
+}
+
+// Checks for a new version, then reloads. The app always loads files fresh, so a reload picks up the update.
+async function updateApp() {
+  $('#update-msg').textContent = 'Updating…';
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update();
+  } catch { /* offline: the reload falls back to the saved copy */ }
+  location.reload();
 }
 
 // Opens the iPhone share sheet with the export files (save to Files or Google Drive, or send to the Claude app).
