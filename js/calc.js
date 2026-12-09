@@ -15,6 +15,17 @@ export function shiftHours(s) {
   return mins / 60;
 }
 
+// Usual times for each kind of shift, from the old tip tracker's history.
+export const SHIFT_TIMES = { Day: { start: '12:00', end: '15:00' }, Night: { start: '16:00', end: '23:00' } };
+
+// A blank shift for a date. If that date already has a shift, the new one is
+// the other kind (a day shift after a night shift, and the other way round).
+export function newShiftFor(date, existing = []) {
+  const taken = new Set(existing.filter((s) => s.date === date).map((s) => s.period));
+  const period = taken.has('Night') && !taken.has('Day') ? 'Day' : 'Night';
+  return { date, period, ...SHIFT_TIMES[period] };
+}
+
 // Dates are handled as local "YYYY-MM-DD" strings to avoid time zone drift.
 export function parseDate(iso) {
   const [y, m, d] = iso.split('-').map(Number);

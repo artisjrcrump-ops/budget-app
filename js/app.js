@@ -2,7 +2,7 @@ import { store } from './store.js';
 import { shiftsFromCsv, shiftsToCsv } from './csv.js';
 import { marginalRate } from './tax.js';
 import {
-  shiftNet, shiftHours, weekStartOf, weekSummary, addDays, parseDate, today, money, sum,
+  shiftNet, shiftHours, newShiftFor, SHIFT_TIMES, weekStartOf, weekSummary, addDays, parseDate, today, money, sum,
 } from './calc.js';
 
 import { $, esc, openSheet, closeSheet, armDelete } from './ui.js';
@@ -77,9 +77,9 @@ function renderHome() {
     if (t.dataset.week) { ui.weekOf = addDays(start, Number(t.dataset.week)); render(); }
     if (t.dataset.day) {
       const existing = wk.shifts.filter((s) => s.date === t.dataset.day);
-      if (existing.length === 1) openShift(existing[0]);
-      else if (existing.length > 1) openDay(t.dataset.day, existing);
-      else openShift({ date: t.dataset.day });
+      // A day with a shift opens a list, so a second (day or night) shift can be added.
+      if (existing.length) openDay(t.dataset.day, existing);
+      else openShift(newShiftFor(t.dataset.day, shifts));
     }
     if (t.dataset.open === 'withholding') openWithholding(wk);
     if (t.dataset.open === 'cashflow') openCashflow();
@@ -127,7 +127,7 @@ function renderShifts() {
     const t = e.target.closest('[data-id], [data-add], [data-more]');
     if (!t) return;
     if (t.dataset.id) openShift(shifts.find((s) => s.id === t.dataset.id));
-    else if (t.hasAttribute('data-add')) openShift({ date: today() });
+    else if (t.hasAttribute('data-add')) openShift(newShiftFor(today(), shifts));
     else { ui.shiftsShown += 12; render(); }
   };
 }
@@ -273,8 +273,8 @@ function openShift(s) {
         <li><span>Date</span><input type="date" name="date" value="${esc(f('date'))}" required></li>
         <li><span>Role</span><select name="role">${['Server', 'Trainer'].map((r) => `<option ${(f('role') || 'Server') === r ? 'selected' : ''}>${r}</option>`).join('')}</select></li>
         <li><span>Shift</span><select name="period">${['Night', 'Day'].map((p) => `<option ${f('period') === p ? 'selected' : ''}>${p}</option>`).join('')}</select></li>
-        <li><span>Start</span><input type="time" name="start" value="${esc(f('start') || '16:00')}"></li>
-        <li><span>End</span><input type="time" name="end" value="${esc(f('end') || '23:00')}"></li>
+        <li><span>Start</span><input type="time" name="start" value="${esc(f('start') || SHIFT_TIMES.Night.start)}"></li>
+        <li><span>End</span><input type="time" name="end" value="${esc(f('end') || SHIFT_TIMES.Night.end)}"></li>
       </ul>
       <ul class="list form">
         <li><span>Credit tips</span><span class="suffix">$<input name="credit" type="number" inputmode="decimal" step="0.01" min="0" value="${num('credit')}" placeholder="0"></span></li>
@@ -314,7 +314,18 @@ function openShift(s) {
   // changing the role or times fills it again.
   let autoHourly = !s.id;
   hourlyInput.addEventListener('input', () => { autoHourly = false; });
-  form.addEventListener('change', (e) => { if (['role', 'start', 'end'].includes(e.target.name)) { autoHourly = true; live(); } });
+  // On a new shift, picking Day or Night fills that shift's usual times until they are typed over.
+  let autoTimes = !s.id;
+  form.addEventListener('change', (e) => {
+    if (['start', 'end'].includes(e.target.name)) autoTimes = false;
+    let timesChanged = ['role', 'start', 'end'].includes(e.target.name);
+    if (e.target.name === 'period' && autoTimes) {
+      form.elements.start.value = SHIFT_TIMES[e.target.value].start;
+      form.elements.end.value = SHIFT_TIMES[e.target.value].end;
+      timesChanged = true;
+    }
+    if (timesChanged) { autoHourly = true; live(); }
+  });
   function live() {
     if (autoTipout) {
       const t = tipoutFor(+form.elements.credit.value || 0, +form.elements.cash.value || 0);
@@ -347,15 +358,16 @@ function openShift(s) {
 }
 
 function openDay(iso, list) {
+  const next = newShiftFor(iso, list);
   openSheet(`
     <header class="sheet-head"><span></span><h2>${fmtDay(iso, { weekday: 'long', month: 'short', day: 'numeric' })}</h2><button class="link" data-close>Done</button></header>
     <ul class="list">${list.map((s) => `<li class="tap" data-id="${s.id}"><span>${esc(s.period)}${s.role === 'Trainer' ? ' trainer' : ''} ${esc(s.start)}–${esc(s.end)}</span><strong>${money(shiftNet(s))}</strong></li>`).join('')}
-      <li class="tap" data-new><span>Add another shift</span><strong>+</strong></li></ul>`,
+      <li class="tap" data-new><span>Add ${next.period.toLowerCase()} shift</span><strong>+</strong></li></ul>`,
   (e) => {
     const t = e.target.closest('[data-id], [data-new]');
     if (!t) return;
     if (t.dataset.id) openShift(list.find((s) => s.id === t.dataset.id));
-    else openShift({ date: iso });
+    else openShift(next);
   });
 }
 
