@@ -2,7 +2,7 @@ import { store } from './store.js';
 import { shiftsFromCsv, shiftsToCsv } from './csv.js';
 import { marginalRate } from './tax.js';
 import {
-  shiftNet, shiftHours, newShiftFor, SHIFT_TIMES, weekStartOf, weekSummary, addDays, parseDate, today, money, sum,
+  shiftNet, shiftHours, newShiftFor, dayParts, SHIFT_TIMES, weekStartOf, weekSummary, addDays, parseDate, today, money, sum,
 } from './calc.js';
 
 import { $, esc, openSheet, closeSheet, armDelete } from './ui.js';
@@ -13,6 +13,11 @@ import { pushToDrive, startAutoSave } from './drive.js';
 const fmtDay = (iso, opts) => parseDate(iso).toLocaleDateString('en-US', opts);
 
 const view = $('#view');
+// Sun for lunch (day) shifts, moon for dinner (night) shifts.
+const PERIOD_ICON = {
+  Day: '<svg class="period-icon" viewBox="0 0 24 24" aria-label="Lunch"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg>',
+  Night: '<svg class="period-icon" viewBox="0 0 24 24" aria-label="Dinner"><path fill="currentColor" d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg>',
+};
 const ui = { tab: 'home', weekOf: null, shiftsShown: 12 };
 
 // ---------- Home ----------
@@ -30,12 +35,14 @@ function renderHome() {
   const sameWeekLastYear = weekSummary(shifts, String(year - 1) + start.slice(4), settings).net;
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((iso) => {
-    const dayShifts = wk.shifts.filter((s) => s.date === iso);
-    const net = sum(dayShifts, shiftNet);
-    const hrs = sum(dayShifts, shiftHours);
-    return `<button class="day ${iso === today() ? 'is-today' : ''} ${dayShifts.length ? 'has-shift' : ''}" data-day="${iso}">
-      <span class="day-name">${fmtDay(iso, { weekday: 'short' })} ${fmtDay(iso, { month: 'numeric', day: 'numeric' })}</span>
-      ${dayShifts.length ? `<span class="day-net">${money(net)}</span><span class="day-rate">${hrs ? money(net / hrs) + '/hr' : ''}</span>` : '<span class="day-add">+</span>'}
+    const parts = dayParts(wk.shifts.filter((s) => s.date === iso));
+    const name = `${fmtDay(iso, { weekday: 'short' })} ${fmtDay(iso, { month: 'numeric', day: 'numeric' })}`;
+    return `<button class="day ${iso === today() ? 'is-today' : ''} ${parts.length ? 'has-shift' : ''}" data-day="${iso}">
+      <span class="day-name">${name}</span>
+      ${parts.length ? parts.map((p) => `<span class="day-part">
+        <span class="day-net ${p.net >= 1000 ? 'long' : ''}">${money(p.net)}</span>
+        <span class="day-rate">${PERIOD_ICON[p.period]}${p.hours ? money(p.perHour) + '/hr' : ''}</span>
+      </span>`).join('') : '<span class="day-add">+</span>'}
     </button>`;
   }).join('');
 
