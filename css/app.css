@@ -48,14 +48,20 @@ main { max-width: 640px; margin: 0 auto; padding: 0 16px 24px; }
 
 .days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 20px; }
 .day {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-  min-height: 104px; padding: 8px 4px; border-radius: 12px; background: var(--day);
+  display: flex; flex-direction: column; align-items: stretch; overflow: hidden;
+  min-height: 104px; border-radius: 12px; background: var(--day);
 }
-.day-name { font-size: 13px; color: var(--muted); }
+.day-name { font-size: 13px; color: var(--muted); padding: 6px 2px; text-align: center; }
 .day.is-today { outline: 2px solid var(--accent); }
-.day.has-shift { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
-.day-net { margin-top: auto; font-weight: 700; color: var(--accent); font-size: 15px; }
-.day-rate { font-size: 12px; color: var(--muted); font-style: italic; }
+.day.has-shift { background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+/* Worked days get a green date header, then one section per shift (lunch above dinner). */
+.day.has-shift .day-name { background: #2e7d32; color: #fff; font-weight: 600; }
+.day-part { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; flex: 1; justify-content: center; }
+.day-part + .day-part { border-top: 1px solid var(--line); margin: 0 8px; }
+.day-net { font-weight: 700; font-size: 16px; letter-spacing: -.2px; white-space: nowrap; }
+.day-net.long { font-size: 14px; }
+.day-rate { white-space: nowrap; display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+.period-icon { width: 13px; height: 13px; flex: none; }
 .day-add { margin: auto; font-size: 26px; color: var(--muted); }
 
 .stats, .list { list-style: none; margin: 0 0 16px; padding: 0; background: var(--card); border-radius: 12px; overflow: hidden; }

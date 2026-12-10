@@ -26,6 +26,19 @@ export function newShiftFor(date, existing = []) {
   return { date, period, ...SHIFT_TIMES[period] };
 }
 
+// A day's earnings split into lunch (Day) then dinner (Night), for the day cards.
+// Each part has its own total and hourly rate.
+export function dayParts(dayShifts) {
+  return ['Day', 'Night']
+    .map((period) => {
+      const list = dayShifts.filter((s) => (s.period === 'Day' ? 'Day' : 'Night') === period);
+      const net = sum(list, shiftNet);
+      const hours = sum(list, shiftHours);
+      return { period, count: list.length, net, hours, perHour: hours ? net / hours : 0 };
+    })
+    .filter((p) => p.count);
+}
+
 // Dates are handled as local "YYYY-MM-DD" strings to avoid time zone drift.
 export function parseDate(iso) {
   const [y, m, d] = iso.split('-').map(Number);
